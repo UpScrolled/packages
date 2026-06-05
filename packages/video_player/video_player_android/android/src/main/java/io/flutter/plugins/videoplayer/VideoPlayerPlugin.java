@@ -12,6 +12,8 @@ import io.flutter.FlutterInjector;
 import io.flutter.Log;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.BinaryMessenger;
+import io.flutter.plugin.common.MethodCall;
+import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugins.videoplayer.platformview.PlatformVideoViewFactory;
 import io.flutter.plugins.videoplayer.platformview.PlatformViewVideoPlayer;
 import io.flutter.plugins.videoplayer.texture.TextureVideoPlayer;
@@ -24,6 +26,7 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
   private FlutterState flutterState;
   private final VideoPlayerOptions sharedOptions = new VideoPlayerOptions();
   private long nextPlayerIdentifier = 1;
+  private MethodChannel muxChannel;
 
   /** Register this with the v2 embedding for the plugin to respond to lifecycle callbacks. */
   public VideoPlayerPlugin() {}
@@ -45,6 +48,26 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
         .registerViewFactory(
             "plugins.flutter.dev/video_player_android",
             new PlatformVideoViewFactory(videoPlayers::get));
+
+    // Channel used by Dart to push the Mux Data env key and viewer id.
+    muxChannel = new MethodChannel(binding.getBinaryMessenger(), "upscrolled/mux_data");
+    muxChannel.setMethodCallHandler(
+        (MethodCall call, MethodChannel.Result result) -> {
+          if ("configure".equals(call.method)) {
+            MuxMonitor.INSTANCE.configure(call.argument("envKey"), call.argument("viewerId"));
+            result.success(null);
+          } else if ("registerVideoMetadata".equals(call.method)) {
+            MuxMonitor.INSTANCE.registerVideoMetadata(
+                call.argument("uri"),
+                call.argument("postId"),
+                call.argument("creatorId"),
+                call.argument("contentId"),
+                call.argument("videoTitle"));
+            result.success(null);
+          } else {
+            result.notImplemented();
+          }
+        });
   }
 
   @Override
@@ -54,6 +77,10 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
     }
     flutterState.stopListening(binding.getBinaryMessenger());
     flutterState = null;
+    if (muxChannel != null) {
+      muxChannel.setMethodCallHandler(null);
+      muxChannel = null;
+    }
     onDestroy();
   }
 
@@ -91,6 +118,10 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
             videoAsset,
             sharedOptions);
 
+    videoPlayer.setMuxMonitorHandle(
+        MuxMonitor.INSTANCE.monitor(
+            flutterState.applicationContext, videoPlayer.getExoPlayer(), options.getUri()));
+
     registerPlayerInstance(videoPlayer, id);
     return id;
   }
@@ -109,6 +140,10 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
             handle,
             videoAsset,
             sharedOptions);
+
+    videoPlayer.setMuxMonitorHandle(
+        MuxMonitor.INSTANCE.monitor(
+            flutterState.applicationContext, videoPlayer.getExoPlayer(), options.getUri()));
 
     registerPlayerInstance(videoPlayer, id);
     return new TexturePlayerIds(id, handle.id());

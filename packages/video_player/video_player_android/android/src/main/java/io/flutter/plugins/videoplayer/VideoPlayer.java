@@ -26,6 +26,8 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
   @Nullable protected final SurfaceProducer surfaceProducer;
   @Nullable private DisposeHandler disposeHandler;
   @NonNull protected ExoPlayer exoPlayer;
+  // Opaque handle to the attached Mux Data monitor (a MuxStatsSdkMedia3), if any.
+  @Nullable private Object muxMonitorHandle;
 
   /** A closure-compatible signature since {@link java.util.function.Supplier} is API level 24. */
   public interface ExoPlayerProvider {
@@ -63,6 +65,11 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
 
   public void setDisposeHandler(@Nullable DisposeHandler handler) {
     disposeHandler = handler;
+  }
+
+  /** Stores the attached Mux Data monitor so it can be released on dispose. */
+  public void setMuxMonitorHandle(@Nullable Object handle) {
+    this.muxMonitorHandle = handle;
   }
 
   @NonNull
@@ -129,6 +136,9 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
     if (disposeHandler != null) {
       disposeHandler.onDispose();
     }
+    // Release the Mux monitor before the player so the view is finalized cleanly.
+    MuxMonitor.INSTANCE.release(muxMonitorHandle);
+    muxMonitorHandle = null;
     exoPlayer.release();
   }
 }
