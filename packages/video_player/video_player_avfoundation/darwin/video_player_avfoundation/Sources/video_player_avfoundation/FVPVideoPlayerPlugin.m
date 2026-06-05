@@ -12,6 +12,7 @@
 #import "./include/video_player_avfoundation/FVPDisplayLink.h"
 #import "./include/video_player_avfoundation/FVPEventBridge.h"
 #import "./include/video_player_avfoundation/FVPFrameUpdater.h"
+#import "./include/video_player_avfoundation/FVPMuxMonitor.h"
 #import "./include/video_player_avfoundation/FVPNativeVideoViewFactory.h"
 #import "./include/video_player_avfoundation/FVPTextureBasedVideoPlayer.h"
 #import "./include/video_player_avfoundation/FVPVideoPlayer.h"
@@ -92,6 +93,7 @@
       }];
   [registrar registerViewFactory:factory withId:@"plugins.flutter.dev/video_player_ios"];
   SetUpFVPAVFoundationVideoPlayerApi(registrar.messenger, instance);
+  [FVPMuxMonitor registerWithMessenger:registrar.messenger];
 }
 
 - (instancetype)initWithRegistrar:(NSObject<FlutterPluginRegistrar> *)registrar {
@@ -224,6 +226,8 @@ static void upgradeAudioSessionCategory(NSObject<FVPAVAudioSession> *session,
                                                               avFactory:self.avFactory
                                                            viewProvider:self.viewProvider];
 
+    player.muxPlayerName = [FVPMuxMonitor attachToPlayer:player.player uri:options.uri];
+
     return @([self configurePlayer:player withExtraDisposeHandler:nil]);
   } @catch (NSException *exception) {
     *error = [FlutterError errorWithCode:@"video_player" message:exception.reason details:nil];
@@ -249,6 +253,8 @@ static void upgradeAudioSessionCategory(NSObject<FVPAVAudioSession> *session,
                                                    displayLink:displayLink
                                                      avFactory:self.avFactory
                                                   viewProvider:self.viewProvider];
+
+    player.muxPlayerName = [FVPMuxMonitor attachToPlayer:player.player uri:options.uri];
 
     int64_t textureIdentifier = [self.textureRegistry registerTexture:player];
     [player setTextureIdentifier:textureIdentifier];

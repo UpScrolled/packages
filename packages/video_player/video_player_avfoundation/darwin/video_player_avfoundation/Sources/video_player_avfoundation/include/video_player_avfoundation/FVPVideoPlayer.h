@@ -35,6 +35,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, nullable) NSObject<FVPVideoEventListener> *eventListener;
 /// A block that will be called when dispose is called.
 @property(nonatomic, nullable, copy) void (^onDisposed)(void);
+/// The Mux Data player binding name when QoE monitoring is attached to this
+/// player's AVPlayer; nil when monitoring is not active. Used to tear down the
+/// Mux monitor on dispose.
+@property(nonatomic, nullable, copy) NSString *muxPlayerName;
 
 /// Initializes a new instance of FVPVideoPlayer with the given AVPlayerItem, AV factory, and view
 /// provider.
