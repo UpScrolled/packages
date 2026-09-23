@@ -58,6 +58,9 @@ public class PlatformViewVideoPlayer extends VideoPlayer {
         options,
         () -> {
           ExoPlayer.Builder builder = new ExoPlayer.Builder(context);
+          if (options.feedPreloader != null) {
+            return options.feedPreloader.buildPlayer(builder);
+          }
           if (options.backBufferDurationMs != null) {
             if (options.backBufferDurationMs < 0) {
               throw new IllegalArgumentException("backBufferDurationMs must be at least 0");

@@ -67,6 +67,8 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
   private let avFactory: FVPAVFactory
   private let viewProvider: FVPViewProvider
   private let assetProvider: FVPAssetProvider
+  private let muxMonitor = FVPMuxMonitor()
+  private var firstFrameChannel: FlutterMethodChannel?
   private var nextPlayerIdentifier: Int64 = 1
   var playersByIdentifier: [Int64: FVPVideoPlayer] = [:]
 
@@ -125,6 +127,24 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
     self.displayLinkFactory = displayLinkFactory
     self.avFactory = avFactory
     super.init()
+    muxMonitor.register(with: binaryMessenger)
+    let channel = FlutterMethodChannel(
+      name: "upscrolled/video_first_frame", binaryMessenger: binaryMessenger)
+    firstFrameChannel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "waitForFirstFrame" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let arguments = call.arguments as? [String: Any],
+        let id = arguments["playerId"] as? NSNumber,
+        let player = self?.playersByIdentifier[id.int64Value]
+      else {
+        result(FlutterError(code: "disposed", message: "Player is unavailable", details: nil))
+        return
+      }
+      player.waitForFirstFrame(result)
+    }
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
@@ -137,6 +157,9 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
       player.disposeWithError(&error)
     }
     playersByIdentifier.removeAll()
+    firstFrameChannel?.setMethodCallHandler(nil)
+    firstFrameChannel = nil
+    muxMonitor.unregister()
     #if os(iOS)
       let messenger = registrar.messenger()
     #else
@@ -166,6 +189,7 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
   func createPlatformViewPlayer(options params: CreationOptions) throws -> Int64 {
     let item = try playerItem(with: params)
     let player = FVPVideoPlayer(playerItem: item, avFactory: avFactory, viewProvider: viewProvider)
+    player.muxPlayerName = muxMonitor.attach(to: player.player, uri: params.uri)
     return configurePlayer(player, extraDisposeHandler: nil)
   }
 
@@ -184,6 +208,7 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
       viewProvider: viewProvider
     )
 
+    player.muxPlayerName = muxMonitor.attach(to: player.player, uri: creationOptions.uri)
     let textureId = textureRegistry.register(player)
     player.setTextureIdentifier(textureId)
 

@@ -31,6 +31,7 @@ import io.flutter.view.TextureRegistry.SurfaceProducer;
 public final class TextureVideoPlayer extends VideoPlayer implements SurfaceProducer.Callback {
   // True when the ExoPlayer instance has a null surface.
   private boolean needsSurface = true;
+  private boolean surfaceReleased;
 
   /**
    * Creates a texture video player.
@@ -58,6 +59,9 @@ public final class TextureVideoPlayer extends VideoPlayer implements SurfaceProd
         options,
         () -> {
           ExoPlayer.Builder builder = new ExoPlayer.Builder(context);
+          if (options.feedPreloader != null) {
+            return options.feedPreloader.buildPlayer(builder);
+          }
           if (options.backBufferDurationMs != null) {
             if (options.backBufferDurationMs < 0) {
               throw new IllegalArgumentException("backBufferDurationMs must be at least 0");
@@ -94,11 +98,16 @@ public final class TextureVideoPlayer extends VideoPlayer implements SurfaceProd
       @NonNull ExoPlayerProvider exoPlayerProvider) {
     super(events, mediaItem, options, surfaceProducer, exoPlayerProvider);
 
-    surfaceProducer.setCallback(this);
-
-    Surface surface = surfaceProducer.getSurface();
-    this.exoPlayer.setVideoSurface(surface);
-    needsSurface = surface == null;
+    try {
+      surfaceProducer.setCallback(this);
+      Surface surface = surfaceProducer.getSurface();
+      this.exoPlayer.setVideoSurface(surface);
+      needsSurface = surface == null;
+    } catch (RuntimeException exception) {
+      surfaceProducer.setCallback(null);
+      super.dispose();
+      throw exception;
+    }
   }
 
   @NonNull
@@ -117,6 +126,7 @@ public final class TextureVideoPlayer extends VideoPlayer implements SurfaceProd
 
   @RestrictTo(RestrictTo.Scope.LIBRARY)
   public void onSurfaceAvailable() {
+    if (surfaceReleased) return;
     if (needsSurface) {
       // TextureVideoPlayer must always set a surfaceProducer.
       assert surfaceProducer != null;
@@ -127,16 +137,20 @@ public final class TextureVideoPlayer extends VideoPlayer implements SurfaceProd
 
   @RestrictTo(RestrictTo.Scope.LIBRARY)
   public void onSurfaceCleanup() {
+    if (surfaceReleased) return;
     exoPlayer.setVideoSurface(null);
     needsSurface = true;
   }
 
   public void dispose() {
+    if (surfaceReleased) return;
+    surfaceReleased = true;
     // Super must be called first to ensure the player is released before the surface.
     super.dispose();
 
     // TextureVideoPlayer must always set a surfaceProducer.
     assert surfaceProducer != null;
+    surfaceProducer.setCallback(null);
     surfaceProducer.release();
   }
 }

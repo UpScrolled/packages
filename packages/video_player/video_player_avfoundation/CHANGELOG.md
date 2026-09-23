@@ -1,3 +1,9 @@
+## 2.12.1
+
+* Adds native first-frame availability signaling for poster handoff, with disposal cancellation.
+* Add engine-scoped Mux Data monitoring for both player rendering modes.
+* Preserve signed Mux playback URL attribution and release monitors with players.
+
 ## 2.12.0
 
 * Routes video over AirPlay when an external screen is active, by setting

@@ -203,6 +203,12 @@
 
   // Add a retain for the engine, since the copyPixelBufferForItemTime has already been accounted
   // for, and the engine expects an owning reference.
+  if (self.latestPixelBuffer && !self.firstFrameRendered) {
+    self.firstFrameRendered = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [self reportFirstFrame];
+    });
+  }
   return CVBufferRetain(self.latestPixelBuffer);
 }
 

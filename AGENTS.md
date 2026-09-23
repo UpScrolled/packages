@@ -2,6 +2,16 @@
 
 This document provides guidance for AI agents to effectively contribute to the `flutter/packages` repository.
 
+## UpScrolled fork maintenance
+
+Before changing or updating video player packages, read
+[FORK_MAINTENANCE.md](FORK_MAINTENANCE.md) and the affected package's fork notes.
+Preserve the documented customizations and their regression coverage. Update the
+customization map and dated upgrade record when behavior or upstream baselines
+change. Use the recorded compatible toolchain rather than the historical generic
+setup below. Never commit, merge/rebase history, tag, or push; the human owns those
+operations. Provide an exact staging list and verification results.
+
 ## Guiding Principles for Contributions
 
 - **Format All Code**: Every code change must be formatted using the repository's tools.

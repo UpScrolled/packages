@@ -1,5 +1,8 @@
 # Flutter Packages
 
+UpScrolled fork maintainers: read [FORK_MAINTENANCE.md](FORK_MAINTENANCE.md)
+before updating the video player packages.
+
 [![Release Status](https://github.com/flutter/packages/actions/workflows/release.yml/badge.svg)](https://github.com/flutter/packages/actions/workflows/release.yml)
 [![Flutter CI Status](https://flutter-dashboard.appspot.com/api/public/build-status-badge?repo=packages)](https://flutter-dashboard.appspot.com/#/build?repo=packages)
 

@@ -1,3 +1,4 @@
+#import "include/video_player_avfoundation_objc/FVPMuxMonitor.h"
 // Copyright 2013 The Flutter Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
@@ -72,6 +73,10 @@ static NSDictionary<NSString *, NSValue *> *FVPGetPlayerItemObservations(void) {
     @"playbackLikelyToKeepUp" : [NSValue valueWithPointer:playbackLikelyToKeepUpContext],
   };
 }
+
+@interface FVPVideoPlayer ()
+@property(nonatomic, nullable, strong) NSMutableArray *firstFrameResults;
+@end
 
 @implementation FVPVideoPlayer {
   // Whether or not player and player item listeners have ever been registered.
@@ -189,12 +194,40 @@ static NSDictionary<NSString *, NSValue *> *FVPGetPlayerItemObservations(void) {
   }
 }
 
+- (void)waitForFirstFrame:(FlutterResult)result {
+  if (self.disposed) {
+    result([FlutterError errorWithCode:@"disposed" message:@"Player is unavailable" details:nil]);
+  } else if (self.firstFrameRendered) {
+    result(nil);
+  } else {
+    if (!self.firstFrameResults) self.firstFrameResults = [NSMutableArray array];
+    [self.firstFrameResults addObject:[result copy]];
+  }
+}
+
+- (void)reportFirstFrame {
+  if (self.disposed) return;
+  self.firstFrameRendered = YES;
+  NSArray *results = self.firstFrameResults;
+  self.firstFrameResults = nil;
+  for (FlutterResult result in results) result(nil);
+}
+
 - (void)disposeWithError:(FlutterError *_Nullable *_Nonnull)error {
+  [FVPMuxMonitor detachPlayerName:self.muxPlayerName];
+  self.muxPlayerName = nil;
   // In some hot restart scenarios, dispose can be called twice, so no-op after the first time.
   if (_disposed) {
     return;
   }
   _disposed = YES;
+  NSArray *results = self.firstFrameResults;
+  self.firstFrameResults = nil;
+  for (FlutterResult result in results) {
+    result([FlutterError errorWithCode:@"disposed"
+                               message:@"Player released before first frame"
+                               details:nil]);
+  }
 
   if (_listenersRegistered) {
     [[NSNotificationCenter defaultCenter] removeObserver:self];

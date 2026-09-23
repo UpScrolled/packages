@@ -6,9 +6,13 @@ package io.flutter.plugins.videoplayer;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
 
+@OptIn(markerClass = UnstableApi.class)
 public class VideoPlayerOptions {
   public boolean mixWithOthers;
+  @Nullable public FeedPreloadCoordinator feedPreloader;
 
   /**
    * The duration of the back buffer in milliseconds, used to configure ExoPlayer's load control.
@@ -20,6 +24,7 @@ public class VideoPlayerOptions {
   /** Copy constructor to ensure all options are reliably copied. */
   public VideoPlayerOptions(@NonNull VideoPlayerOptions other) {
     this.mixWithOthers = other.mixWithOthers;
+    this.feedPreloader = other.feedPreloader;
     this.backBufferDurationMs = other.backBufferDurationMs;
   }
 }

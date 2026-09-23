@@ -25,8 +25,10 @@ import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import com.google.common.collect.ImmutableList;
+import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugins.videoplayer.platformview.PlatformViewExoPlayerEventListener;
 import io.flutter.view.TextureRegistry.SurfaceProducer;
 import java.lang.reflect.Field;
@@ -99,6 +101,94 @@ public final class VideoPlayerTest {
   private VideoPlayer createVideoPlayer(VideoPlayerOptions options) {
     return new TestVideoPlayer(
         mockEvents, fakeVideoAsset.getMediaItem(), options, null, () -> mockExoPlayer);
+  }
+
+  @Test
+  public void preparedSourceIsConsumedOnceAndReleasedAfterPlayer() {
+    FeedPreloadCoordinator coordinator = mock(FeedPreloadCoordinator.class);
+    MediaSource source = mock(MediaSource.class);
+    MediaItem item = fakeVideoAsset.getMediaItem();
+    when(coordinator.acquire(item)).thenReturn(source);
+    VideoPlayerOptions options = new VideoPlayerOptions();
+    options.feedPreloader = coordinator;
+    VideoPlayer player = createVideoPlayer(options);
+    verify(mockExoPlayer).setMediaSource(same(source));
+    verify(mockExoPlayer, never()).setMediaItem(any());
+    verify(mockExoPlayer).prepare();
+    player.dispose();
+    player.dispose();
+    org.mockito.InOrder order = inOrder(mockExoPlayer, coordinator);
+    order.verify(mockExoPlayer).release();
+    order.verify(coordinator).playerReleased(item);
+    verify(coordinator, times(1)).playerReleased(item);
+  }
+
+  @Test
+  public void preloadMissStillPreparesOrdinaryMedia() {
+    FeedPreloadCoordinator coordinator = mock(FeedPreloadCoordinator.class);
+    VideoPlayerOptions options = new VideoPlayerOptions();
+    options.feedPreloader = coordinator;
+    VideoPlayer player = createVideoPlayer(options);
+    verify(mockExoPlayer).setMediaItem(fakeVideoAsset.getMediaItem());
+    verify(mockExoPlayer, never()).setMediaSource(any(MediaSource.class));
+    verify(mockExoPlayer).prepare();
+    player.dispose();
+    verify(coordinator, never()).playerReleased(any());
+  }
+
+  @Test
+  public void preparationFailureReleasesPlayerAndAcquiredSource() {
+    FeedPreloadCoordinator coordinator = mock(FeedPreloadCoordinator.class);
+    MediaItem item = fakeVideoAsset.getMediaItem();
+    when(coordinator.acquire(item)).thenReturn(mock(MediaSource.class));
+    VideoPlayerOptions options = new VideoPlayerOptions();
+    options.feedPreloader = coordinator;
+    doThrow(new IllegalStateException("preparation failed")).when(mockExoPlayer).prepare();
+    assertThrows(IllegalStateException.class, () -> createVideoPlayer(options));
+    org.mockito.InOrder order = inOrder(mockExoPlayer, coordinator);
+    order.verify(mockExoPlayer).release();
+    order.verify(coordinator).playerReleased(item);
+  }
+
+  @Test
+  public void sourceAssignmentFailureAlsoReleasesLease() {
+    FeedPreloadCoordinator coordinator = mock(FeedPreloadCoordinator.class);
+    MediaItem item = fakeVideoAsset.getMediaItem();
+    MediaSource source = mock(MediaSource.class);
+    when(coordinator.acquire(item)).thenReturn(source);
+    VideoPlayerOptions options = new VideoPlayerOptions();
+    options.feedPreloader = coordinator;
+    doThrow(new IllegalStateException("source failed")).when(mockExoPlayer).setMediaSource(source);
+    assertThrows(IllegalStateException.class, () -> createVideoPlayer(options));
+    verify(mockExoPlayer).release();
+    verify(coordinator).playerReleased(item);
+  }
+
+  @Test
+  public void preparationHasEventListenerInstalledBeforeItStarts() {
+    when(mockExoPlayer.getVideoFormat())
+        .thenReturn(new Format.Builder().setWidth(640).setHeight(360).build());
+    java.util.List<Player.Listener> listeners = new java.util.ArrayList<>();
+    doAnswer(
+            invocation -> {
+              listeners.add(invocation.getArgument(0));
+              return null;
+            })
+        .when(mockExoPlayer)
+        .addListener(any());
+    doAnswer(
+            invocation -> {
+              for (Player.Listener listener : listeners)
+                listener.onPlaybackStateChanged(Player.STATE_READY);
+              return null;
+            })
+        .when(mockExoPlayer)
+        .prepare();
+    VideoPlayer player = createVideoPlayer();
+    verify(mockEvents).onPlaybackStateChanged(PlatformPlaybackState.READY);
+    for (Player.Listener listener : listeners) listener.onPlaybackStateChanged(Player.STATE_READY);
+    verify(mockEvents, times(1)).onInitialized(640, 360, 0, 0);
+    player.dispose();
   }
 
   @Test
@@ -223,7 +313,7 @@ public final class VideoPlayerTest {
     when(mockExoPlayer.getVideoFormat())
         .thenReturn(
             new Format.Builder().setWidth(300).setHeight(200).setRotationDegrees(0).build());
-    verify(mockExoPlayer).addListener(listenerCaptor.capture());
+    verify(mockExoPlayer, times(2)).addListener(listenerCaptor.capture());
     Player.Listener listener = listenerCaptor.getValue();
 
     // Trigger an event that would trigger onInitialized.
@@ -234,12 +324,53 @@ public final class VideoPlayerTest {
   }
 
   @Test
+  public void firstFrameWaitsForRenderAndRemembersEarlyRender() {
+    VideoPlayer player = createVideoPlayer();
+    MethodChannel.Result pending = mock(MethodChannel.Result.class);
+    player.waitForFirstFrame(pending);
+    verifyNoInteractions(pending);
+    verify(mockExoPlayer, times(2)).addListener(listenerCaptor.capture());
+    for (Player.Listener listener : listenerCaptor.getAllValues()) listener.onRenderedFirstFrame();
+    verify(pending).success(null);
+    MethodChannel.Result late = mock(MethodChannel.Result.class);
+    player.waitForFirstFrame(late);
+    verify(late).success(null);
+    player.dispose();
+    verify(pending, never()).error(anyString(), anyString(), any());
+  }
+
+  @Test
+  public void disposalCancelsPendingFirstFrameExactlyOnce() {
+    VideoPlayer player = createVideoPlayer();
+    MethodChannel.Result pending = mock(MethodChannel.Result.class);
+    player.waitForFirstFrame(pending);
+    player.dispose();
+    player.dispose();
+    verify(pending).error(eq("disposed"), anyString(), isNull());
+    verify(pending, never()).success(any());
+    verify(mockExoPlayer).release();
+  }
+
+  @Test
   public void disposeReleasesExoPlayer() {
     VideoPlayer videoPlayer = createVideoPlayer();
 
     videoPlayer.dispose();
 
     verify(mockExoPlayer).release();
+  }
+
+  @Test
+  public void disposeReleasesMuxBeforePlayerExactlyOnce() {
+    VideoPlayer videoPlayer = createVideoPlayer();
+    Runnable monitorRelease = mock(Runnable.class);
+    videoPlayer.setMuxDisposeHandler(monitorRelease);
+    videoPlayer.dispose();
+    org.mockito.InOrder order = org.mockito.Mockito.inOrder(monitorRelease, mockExoPlayer);
+    order.verify(monitorRelease).run();
+    order.verify(mockExoPlayer).release();
+    videoPlayer.dispose();
+    verify(monitorRelease, org.mockito.Mockito.times(1)).run();
   }
 
   // Helper method to set the length field on a mocked Tracks.Group

@@ -16,7 +16,8 @@ let package = Package(
     .library(name: "video-player-avfoundation", targets: ["video_player_avfoundation"])
   ],
   dependencies: [
-    .package(name: "FlutterFramework", path: "../FlutterFramework")
+    .package(name: "FlutterFramework", path: "../FlutterFramework"),
+    .package(url: "https://github.com/muxinc/mux-stats-sdk-avplayer.git", exact: "4.17.0"),
   ],
   targets: [
     .target(
@@ -32,6 +33,9 @@ let package = Package(
     .target(
       name: "video_player_avfoundation_objc",
       dependencies: [
+        .product(
+          name: "MUXSDKStats", package: "mux-stats-sdk-avplayer",
+          condition: .when(platforms: [.iOS])),
         .target(name: "video_player_avfoundation_ios", condition: .when(platforms: [.iOS])),
         .target(name: "video_player_avfoundation_macos", condition: .when(platforms: [.macOS])),
       ],

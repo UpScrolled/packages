@@ -23,6 +23,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// typically used alongside NativeVideoViewFactory. If you need to display a video using a
 /// texture, use FVPTextureBasedVideoPlayer instead.
 @interface FVPVideoPlayer : NSObject <FVPVideoPlayerInstanceApi>
+@property(nonatomic, copy, nullable) NSString *muxPlayerName;
 /// The AVPlayer instance used for video playback.
 @property(nonatomic, readonly) AVPlayer *player;
 /// Indicates whether the video player has been disposed.
@@ -35,6 +36,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, nullable) NSObject<FVPVideoEventListener> *eventListener;
 /// A block that will be called when dispose is called.
 @property(nonatomic, nullable, copy) void (^onDisposed)(void);
+
+/// True once a texture pixel buffer has been handed to Flutter.
+@property(atomic) BOOL firstFrameRendered;
+- (void)waitForFirstFrame:(FlutterResult)result NS_SWIFT_NAME(waitForFirstFrame(_:));
+- (void)reportFirstFrame;
 
 /// Initializes a new instance of FVPVideoPlayer with the given AVPlayerItem, AV factory, and view
 /// provider.

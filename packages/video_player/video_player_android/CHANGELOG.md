@@ -1,3 +1,12 @@
+## 2.13.0
+
+* Releases players, prepared-source leases, and textures when creation fails.
+* Preserves initialization events during preparation and ignores late surface callbacks after disposal.
+* Shares feed media preparation with playback through Media3 preload management.
+* Adds native first-frame availability signaling for poster handoff, with disposal cancellation.
+* Adds engine-scoped Mux Data monitoring for both player rendering modes.
+* Preserves signed Mux playback URL attribution and releases monitors with players.
+
 ## 2.12.2
 
 * Fixes a [bug](https://github.com/flutter/flutter/issues/132934) where videos with a pixel aspect ratio other than 1.0 (anamorphic content) reported their coded size instead of their display size, causing them to be rendered stretched.

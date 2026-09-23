@@ -16,12 +16,14 @@ import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
+import io.flutter.plugin.common.MethodChannel;
 import io.flutter.view.TextureRegistry.SurfaceProducer;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +37,12 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
   @NonNull protected final VideoPlayerCallbacks videoPlayerEvents;
   @Nullable protected final SurfaceProducer surfaceProducer;
   @Nullable private DisposeHandler disposeHandler;
+  @Nullable private Runnable muxDisposeHandler;
+
+  public void setMuxDisposeHandler(@Nullable Runnable handler) {
+    muxDisposeHandler = handler;
+  }
+
   @Nullable private ExoPlayerEventListener exoPlayerEventListener;
   @NonNull protected ExoPlayer exoPlayer;
   // TODO: Migrate to stable API, see https://github.com/flutter/flutter/issues/147039.
@@ -42,6 +50,27 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
 
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private boolean isDisposed = false;
+  @Nullable private Runnable preloadRelease;
+  private boolean firstFrameRendered;
+  private final List<MethodChannel.Result> firstFrameWaiters = new ArrayList<>();
+
+  /** Keeps the poster visible until the native output surface has a frame. */
+  public void waitForFirstFrame(@NonNull MethodChannel.Result result) {
+    if (isDisposed) {
+      result.error("disposed", "Player released before first frame", null);
+    } else if (firstFrameRendered) {
+      result.success(null);
+    } else {
+      firstFrameWaiters.add(result);
+    }
+  }
+
+  final void notifyFirstFrameRendered() {
+    if (isDisposed || firstFrameRendered) return;
+    firstFrameRendered = true;
+    for (MethodChannel.Result result : firstFrameWaiters) result.success(null);
+    firstFrameWaiters.clear();
+  }
 
   /** A closure-compatible signature since {@link java.util.function.Supplier} is API level 24. */
   public interface ExoPlayerProvider {
@@ -76,16 +105,39 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
     this.surfaceProducer = surfaceProducer;
     exoPlayer = exoPlayerProvider.get();
 
-    // Try to get the track selector from the ExoPlayer if it was built with one
-    if (exoPlayer.getTrackSelector() instanceof DefaultTrackSelector) {
-      trackSelector = (DefaultTrackSelector) exoPlayer.getTrackSelector();
-    }
+    try {
+      // Try to get the track selector from the ExoPlayer if it was built with one
+      if (exoPlayer.getTrackSelector() instanceof DefaultTrackSelector) {
+        trackSelector = (DefaultTrackSelector) exoPlayer.getTrackSelector();
+      }
 
-    exoPlayer.setMediaItem(mediaItem);
-    exoPlayer.prepare();
-    exoPlayerEventListener = createExoPlayerEventListener(exoPlayer, surfaceProducer);
-    exoPlayer.addListener(exoPlayerEventListener);
-    setAudioAttributes(exoPlayer, options.mixWithOthers);
+      exoPlayer.addListener(
+          new Player.Listener() {
+            @Override
+            public void onRenderedFirstFrame() {
+              notifyFirstFrameRendered();
+            }
+          });
+      androidx.media3.exoplayer.source.MediaSource prepared =
+          options.feedPreloader == null ? null : options.feedPreloader.acquire(mediaItem);
+      if (prepared == null) {
+        exoPlayer.setMediaItem(mediaItem);
+      } else {
+        preloadRelease = () -> options.feedPreloader.playerReleased(mediaItem);
+        exoPlayer.setMediaSource(prepared);
+      }
+      exoPlayerEventListener = createExoPlayerEventListener(exoPlayer, surfaceProducer);
+      exoPlayer.addListener(exoPlayerEventListener);
+      setAudioAttributes(exoPlayer, options.mixWithOthers);
+      exoPlayer.prepare();
+    } catch (RuntimeException exception) {
+      // A failed constructor never reaches the plugin registry or normal disposal.
+      // Avoid virtual dispose() here: the texture subclass is not initialized yet.
+      if (exoPlayerEventListener != null) exoPlayerEventListener.dispose();
+      exoPlayer.release();
+      if (preloadRelease != null) preloadRelease.run();
+      throw exception;
+    }
   }
 
   public void setDisposeHandler(@Nullable DisposeHandler handler) {
@@ -450,7 +502,12 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
   }
 
   public void dispose() {
+    if (isDisposed) return;
     isDisposed = true;
+    for (MethodChannel.Result result : firstFrameWaiters) {
+      result.error("disposed", "Player released before first frame", null);
+    }
+    firstFrameWaiters.clear();
     mainHandler.removeCallbacksAndMessages(null);
     if (disposeHandler != null) {
       disposeHandler.onDispose();
@@ -459,6 +516,14 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
       exoPlayerEventListener.dispose();
       exoPlayerEventListener = null;
     }
+    if (muxDisposeHandler != null) {
+      muxDisposeHandler.run();
+      muxDisposeHandler = null;
+    }
     exoPlayer.release();
+    if (preloadRelease != null) {
+      preloadRelease.run();
+      preloadRelease = null;
+    }
   }
 }

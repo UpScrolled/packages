@@ -18,6 +18,10 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        maven {
+            url = uri("https://muxinc.jfrog.io/artifactory/default-maven-release-local")
+            content { includeGroupByRegex("com\\.mux(\\..*)?") }
+        }
     }
 }
 
@@ -54,6 +58,7 @@ android {
 
     dependencies {
         val exoplayerVersion = "1.9.2"
+        implementation("com.mux.stats.sdk.muxstats:data-media3-at_1_9:1.13.0")
         implementation("androidx.media3:media3-exoplayer:${exoplayerVersion}")
         implementation("androidx.media3:media3-exoplayer-hls:${exoplayerVersion}")
         implementation("androidx.media3:media3-exoplayer-dash:${exoplayerVersion}")

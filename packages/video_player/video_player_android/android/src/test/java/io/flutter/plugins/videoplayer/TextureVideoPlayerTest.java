@@ -130,7 +130,7 @@ public final class TextureVideoPlayerTest {
 
     // Pretend we have a video, and capture the registered event listener.
     when(mockExoPlayer.getVideoSize()).thenReturn(new VideoSize(300, 200));
-    verify(mockExoPlayer).addListener(listenerCaptor.capture());
+    verify(mockExoPlayer, times(2)).addListener(listenerCaptor.capture());
     Player.Listener listener = listenerCaptor.getValue();
 
     // Trigger an event that would trigger onInitialized.
@@ -154,7 +154,7 @@ public final class TextureVideoPlayerTest {
     verify(mockProducer).setCallback(callbackCaptor.capture());
     TextureRegistry.SurfaceProducer.Callback producerLifecycle = callbackCaptor.getValue();
 
-    verify(mockExoPlayer).addListener(listenerCaptor.capture());
+    verify(mockExoPlayer, times(2)).addListener(listenerCaptor.capture());
     Player.Listener listener = listenerCaptor.getValue();
 
     // Trigger ready state, which should trigger initialization.
@@ -200,6 +200,29 @@ public final class TextureVideoPlayerTest {
     InOrder inOrder = inOrder(mockExoPlayer, mockProducer);
     inOrder.verify(mockExoPlayer).release();
     inOrder.verify(mockProducer).release();
+  }
+
+  @Test
+  public void repeatedDisposalAndLateSurfaceCallbacksAreHarmless() {
+    VideoPlayer player = createVideoPlayer();
+    verify(mockProducer).setCallback(callbackCaptor.capture());
+    TextureRegistry.SurfaceProducer.Callback callback = callbackCaptor.getValue();
+    player.dispose();
+    player.dispose();
+    clearInvocations(mockExoPlayer);
+    callback.onSurfaceCleanup();
+    callback.onSurfaceAvailable();
+    verifyNoInteractions(mockExoPlayer);
+    verify(mockProducer, times(1)).release();
+    verify(mockProducer).setCallback(null);
+  }
+
+  @Test
+  public void surfaceAssignmentFailureReleasesNativePlayer() {
+    doThrow(new IllegalStateException("surface failed")).when(mockExoPlayer).setVideoSurface(any());
+    org.junit.Assert.assertThrows(IllegalStateException.class, () -> createVideoPlayer());
+    verify(mockExoPlayer).release();
+    verify(mockProducer).setCallback(null);
   }
 
   @Test

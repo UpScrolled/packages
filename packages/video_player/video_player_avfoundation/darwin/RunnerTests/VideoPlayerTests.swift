@@ -4,8 +4,9 @@
 
 import AVFoundation
 import Testing
-@preconcurrency @testable import video_player_avfoundation
 import video_player_avfoundation_objc
+
+@preconcurrency @testable import video_player_avfoundation
 
 #if os(iOS)
   import Flutter
@@ -23,6 +24,64 @@ private let hlsAudioTestURI =
   "https://flutter.github.io/assets-for-api-docs/assets/videos/hls/bee_audio_only.m3u8"
 
 @MainActor struct VideoPlayerTests {
+
+  @Test func firstFrameWaitsForTextureBufferAndRemembersEarlyFrame() async throws {
+    let output = TestPixelBufferSource()
+    let factory = StubFVPDisplayLinkFactory()
+    let plugin = try createInitializedPlugin(
+      avFactory: StubFVPAVFactory(pixelBufferSource: output), displayLinkFactory: factory)
+    let ids = try plugin.createTexturePlayer(
+      options: CreationOptions(uri: hlsTestURI, httpHeaders: [:]))
+    let player = plugin.playersByIdentifier[ids.playerId] as! FVPTextureBasedVideoPlayer
+    var calls = 0
+    player.waitForFirstFrame { value in
+      #expect(value == nil)
+      calls += 1
+    }
+    #expect(calls == 0)
+    var buffer: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 1, 1, kCVPixelFormatType_32BGRA, nil, &buffer)
+    output.pixelBuffer = buffer
+    factory.fireDisplayLink?()
+    player.copyPixelBuffer()
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+    #expect(calls == 1)
+    player.waitForFirstFrame { value in
+      #expect(value == nil)
+      calls += 1
+    }
+    #expect(calls == 2)
+    var error: FlutterError?
+    player.disposeWithError(&error)
+    #expect(calls == 2)
+  }
+
+  @Test func disposalCancelsPendingFirstFrame() throws {
+    let plugin = try createInitializedPlugin()
+    let ids = try plugin.createTexturePlayer(
+      options: CreationOptions(uri: hlsTestURI, httpHeaders: [:]))
+    let player = plugin.playersByIdentifier[ids.playerId]!
+    var calls = 0
+    player.waitForFirstFrame { value in
+      #expect((value as? FlutterError)?.code == "disposed")
+      calls += 1
+    }
+    var error: FlutterError?
+    player.disposeWithError(&error)
+    player.disposeWithError(&error)
+    #expect(calls == 1)
+  }
+
+  @Test func muxPlaybackIdentityAcceptsSignedURLsAndRejectsUnrelatedHosts() {
+    let monitor = FVPMuxMonitor()
+    #expect(
+      monitor.playbackID(from: "https://stream.mux.com/playback.m3u8?token=test") == "playback")
+    #expect(monitor.playbackID(from: "https://stream.mux.com.example.com/fake.m3u8") == nil)
+    #expect(monitor.playbackID(from: "http://127.0.0.1/stream.mux.com/fake.m3u8") == nil)
+    #expect(monitor.playbackID(from: nil) == nil)
+  }
 
   @Test func blankVideoBugWithEncryptedVideoStreamAndInvertedAspectRatioBugForSomeVideoStream()
     throws
