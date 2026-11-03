@@ -138,6 +138,9 @@ static NSDictionary<NSString *, NSValue *> *FVPGetPlayerItemObservations(void) {
 
   _player = [avFactory playerWithPlayerItem:item];
   _player.actionAtItemEnd = AVPlayerActionAtItemEndNone;
+  // Captions are drawn by the Dart side; never let the system's caption
+  // preferences pick a subtitle track for the native view to draw.
+  _player.appliesMediaSelectionCriteriaAutomatically = NO;
 
   // Configure output.
   NSDictionary *pixBuffAttributes = @{
@@ -316,6 +319,16 @@ NS_INLINE CGFloat radiansToDegrees(CGFloat radians) {
     case AVPlayerItemStatusReadyToPlay:
       if (!_isInitialized) {
         [item addOutput:self.pixelBufferSource.videoOutput];
+        // A stream's default subtitle option is still selected without the
+        // automatic criteria above, so turn subtitles off explicitly.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        AVMediaSelectionGroup *legible =
+            [item.asset mediaSelectionGroupForMediaCharacteristic:AVMediaCharacteristicLegible];
+#pragma clang diagnostic pop
+        if (legible) {
+          [item selectMediaOption:nil inMediaSelectionGroup:legible];
+        }
         [self reportInitialized];
         [self updatePlayingState];
       }
