@@ -1,3 +1,8 @@
+## 2.8.19+1
+
+* Enables alternate decoder fallback when Android decoder initialization fails.
+* Includes native error codes, decoder diagnostics and cause types in player errors.
+
 ## 2.8.19
 
 * Updates to Pigeon 26.

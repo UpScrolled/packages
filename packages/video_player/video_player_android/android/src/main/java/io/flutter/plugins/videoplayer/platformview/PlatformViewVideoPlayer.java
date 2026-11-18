@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.media3.common.MediaItem;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import io.flutter.plugins.videoplayer.ExoPlayerEventListener;
 import io.flutter.plugins.videoplayer.VideoAsset;
@@ -52,7 +53,8 @@ public class PlatformViewVideoPlayer extends VideoPlayer {
         options,
         () -> {
           ExoPlayer.Builder builder =
-              new ExoPlayer.Builder(context)
+              new ExoPlayer.Builder(
+                      context, new DefaultRenderersFactory(context).setEnableDecoderFallback(true))
                   .setMediaSourceFactory(asset.getMediaSourceFactory(context));
           return builder.build();
         });

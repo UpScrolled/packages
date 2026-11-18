@@ -4,10 +4,13 @@
 
 package io.flutter.plugins.videoplayer;
 
+import android.media.MediaCodec;
 import androidx.annotation.NonNull;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException;
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer;
 
 public abstract class ExoPlayerEventListener implements Player.Listener {
   private boolean isInitialized = false;
@@ -80,8 +83,42 @@ public abstract class ExoPlayerEventListener implements Player.Listener {
       exoPlayer.seekToDefaultPosition();
       exoPlayer.prepare();
     } else {
-      events.onError("VideoError", "Video player had error " + error, null);
+      events.onError("VideoError", describeError(error), null);
     }
+  }
+
+  // Keep diagnostics in the message: video_player retains the message but drops details
+  // when a native error becomes VideoPlayerValue.errorDescription during playback.
+  static String describeError(@NonNull PlaybackException error) {
+    StringBuilder message = new StringBuilder("Video player had error ").append(error);
+    message.append("; errorCode=").append(error.getErrorCodeName());
+    Throwable cause = error.getCause();
+    // Bound traversal even for malformed/cyclic exception chains. Avoid arbitrary cause
+    // messages, which can contain signed media URLs or local file paths.
+    for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
+      message.append("; cause=").append(cause.getClass().getName());
+      if (cause instanceof MediaCodecRenderer.DecoderInitializationException) {
+        MediaCodecRenderer.DecoderInitializationException decoderError =
+            (MediaCodecRenderer.DecoderInitializationException) cause;
+        if (decoderError.codecInfo != null) {
+          message.append("; decoder=").append(decoderError.codecInfo.name);
+        }
+        message.append("; diagnosticInfo=").append(decoderError.diagnosticInfo);
+      } else if (cause instanceof MediaCodecDecoderException) {
+        MediaCodecDecoderException decoderError = (MediaCodecDecoderException) cause;
+        if (decoderError.codecInfo != null) {
+          message.append("; decoder=").append(decoderError.codecInfo.name);
+        }
+        message.append("; diagnosticInfo=").append(decoderError.diagnosticInfo);
+      }
+      if (cause instanceof MediaCodec.CodecException) {
+        MediaCodec.CodecException codecError = (MediaCodec.CodecException) cause;
+        message.append("; diagnosticInfo=").append(codecError.getDiagnosticInfo());
+        message.append("; recoverable=").append(codecError.isRecoverable());
+        message.append("; transient=").append(codecError.isTransient());
+      }
+    }
+    return message.toString();
   }
 
   @Override

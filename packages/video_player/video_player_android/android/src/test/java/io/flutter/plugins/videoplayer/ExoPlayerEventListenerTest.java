@@ -4,6 +4,7 @@
 
 package io.flutter.plugins.videoplayer;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -102,6 +103,34 @@ public final class ExoPlayerEventListenerTest {
     verify(mockExoPlayer).seekToDefaultPosition();
     verify(mockExoPlayer).prepare();
     verifyNoInteractions(mockCallbacks);
+  }
+
+  @Test
+  public void onDecoderErrorPreservesCodeAndCauseWithoutPrivateCauseMessage() {
+    PlaybackException error =
+        new PlaybackException(
+            "Renderer error",
+            new IllegalStateException("https://private.example/video?token=secret"),
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED);
+
+    eventListener.onPlayerError(error);
+
+    String message = ExoPlayerEventListener.describeError(error);
+    assertTrue(message.contains("errorCode=ERROR_CODE_DECODER_INIT_FAILED"));
+    assertTrue(message.contains("cause=java.lang.IllegalStateException"));
+    assertFalse(message.contains("token=secret"));
+    verify(mockCallbacks).onError("VideoError", message, null);
+    verifyNoInteractions(mockExoPlayer);
+  }
+
+  @Test
+  public void errorWithoutCauseStillIncludesCode() {
+    String message =
+        ExoPlayerEventListener.describeError(
+            new PlaybackException(
+                "Playback failed", null, PlaybackException.ERROR_CODE_UNSPECIFIED));
+    assertTrue(message.contains("errorCode=ERROR_CODE_UNSPECIFIED"));
+    assertFalse(message.contains("; cause="));
   }
 
   @Test
