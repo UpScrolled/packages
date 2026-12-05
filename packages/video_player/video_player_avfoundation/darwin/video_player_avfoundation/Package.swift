@@ -15,13 +15,18 @@ let package = Package(
   products: [
     .library(name: "video-player-avfoundation", targets: ["video_player_avfoundation"])
   ],
-  dependencies: [],
+  dependencies: [
+    .package(url: "https://github.com/muxinc/mux-stats-sdk-avplayer.git", exact: "4.17.0")
+  ],
   targets: [
     .target(
       name: "video_player_avfoundation",
       dependencies: [
         .target(name: "video_player_avfoundation_ios", condition: .when(platforms: [.iOS])),
         .target(name: "video_player_avfoundation_macos", condition: .when(platforms: [.macOS])),
+        .product(
+          name: "MUXSDKStats", package: "mux-stats-sdk-avplayer",
+          condition: .when(platforms: [.iOS])),
       ],
       resources: [
         .process("Resources")
