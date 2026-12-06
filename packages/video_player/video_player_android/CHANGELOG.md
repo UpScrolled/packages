@@ -1,3 +1,10 @@
+## 2.13.0+1
+
+* Adds Mux Data monitoring: attaches the Mux Media3 Data SDK to each player, configured from Dart
+  over the `upscrolled/mux_data` method channel (`configure`, `registerVideoMetadata`).
+* Enables alternate decoder fallback when Android decoder initialization fails.
+* Includes native error codes, decoder diagnostics and cause types in player errors.
+
 ## 2.13.0
 
 * Converts native implementation code to Kotlin.

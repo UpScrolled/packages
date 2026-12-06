@@ -18,6 +18,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Mux Data SDK artifacts.
+        maven { url = uri("https://muxinc.jfrog.io/artifactory/default-maven-release-local") }
     }
 }
 
@@ -59,6 +61,10 @@ android {
         implementation("androidx.media3:media3-exoplayer-dash:${exoplayerVersion}")
         implementation("androidx.media3:media3-exoplayer-rtsp:${exoplayerVersion}")
         implementation("androidx.media3:media3-exoplayer-smoothstreaming:${exoplayerVersion}")
+        // Mux Data QoE monitoring for ExoPlayer. The artifact is built per media3
+        // line: keep its at_X_Y suffix matching the media3 version above (1.9.x).
+        // Newer Mux releases require compileSdk 37.
+        implementation("com.mux.stats.sdk.muxstats:data-media3-at_1_9:1.13.0")
         testImplementation("junit:junit:4.13.2")
         testImplementation("androidx.test:core:1.7.0")
         testImplementation("org.mockito:mockito-core:5.24.0")

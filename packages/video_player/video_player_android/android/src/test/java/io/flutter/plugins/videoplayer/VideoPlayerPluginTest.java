@@ -10,16 +10,22 @@ import static org.mockito.Mockito.*;
 import android.content.Context;
 import android.util.LongSparseArray;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
+import io.flutter.plugin.common.BinaryMessenger;
+import io.flutter.plugin.common.MethodCall;
+import io.flutter.plugin.common.StandardMethodCodec;
 import io.flutter.plugin.platform.PlatformViewRegistry;
 import io.flutter.plugins.videoplayer.platformview.PlatformVideoViewFactory;
 import io.flutter.plugins.videoplayer.platformview.PlatformViewVideoPlayer;
 import io.flutter.plugins.videoplayer.texture.TextureVideoPlayer;
 import io.flutter.view.TextureRegistry;
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
 import java.util.HashMap;
+import java.util.Map;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.robolectric.RobolectricTestRunner;
@@ -42,7 +48,7 @@ public class VideoPlayerPluginTest {
     when(binding.getApplicationContext()).thenReturn(mock(Context.class));
     when(binding.getTextureRegistry()).thenReturn(mockTextureRegistry);
     when(binding.getBinaryMessenger())
-        .thenReturn(mock(io.flutter.plugin.common.BinaryMessenger.class));
+        .thenReturn(mock(BinaryMessenger.class));
     when(binding.getPlatformViewRegistry()).thenReturn(mockPlatformViewRegistry);
     return binding;
   }
@@ -67,6 +73,69 @@ public class VideoPlayerPluginTest {
     verify(mockPlatformViewRegistry)
         .registerViewFactory(
             eq("plugins.flutter.dev/video_player_android"), any(PlatformVideoViewFactory.class));
+  }
+
+  @Test
+  public void registersAndClearsMuxDataChannel() {
+    plugin = new VideoPlayerPlugin();
+    final FlutterPlugin.FlutterPluginBinding binding = createMockBinding();
+    final BinaryMessenger messenger = binding.getBinaryMessenger();
+
+    plugin.onAttachedToEngine(binding);
+    verify(messenger)
+        .setMessageHandler(
+            eq("upscrolled/mux_data"), any(BinaryMessenger.BinaryMessageHandler.class));
+
+    plugin.onDetachedFromEngine(binding);
+    verify(messenger).setMessageHandler(eq("upscrolled/mux_data"), isNull());
+  }
+
+  @Test
+  public void muxDataChannelHandlesConfigureAndMetadataOnly() {
+    plugin = new VideoPlayerPlugin();
+    final FlutterPlugin.FlutterPluginBinding binding = createMockBinding();
+    final BinaryMessenger messenger = binding.getBinaryMessenger();
+    plugin.onAttachedToEngine(binding);
+
+    final ArgumentCaptor<BinaryMessenger.BinaryMessageHandler> handlerCaptor =
+        ArgumentCaptor.forClass(BinaryMessenger.BinaryMessageHandler.class);
+    verify(messenger).setMessageHandler(eq("upscrolled/mux_data"), handlerCaptor.capture());
+    final BinaryMessenger.BinaryMessageHandler handler = handlerCaptor.getValue();
+
+    final Map<String, Object> configureArgs = new HashMap<>();
+    // An empty env key keeps monitoring disabled for the rest of the suite.
+    configureArgs.put("envKey", "");
+    configureArgs.put("viewerId", "");
+    assertNull(invokeMuxMethod(handler, "configure", configureArgs));
+
+    final Map<String, Object> metadataArgs = new HashMap<>();
+    metadataArgs.put("uri", "https://stream.mux.com/abc.m3u8");
+    metadataArgs.put("postId", "post");
+    metadataArgs.put("creatorId", "creator");
+    metadataArgs.put("contentId", "content");
+    metadataArgs.put("videoTitle", "title");
+    assertNull(invokeMuxMethod(handler, "registerVideoMetadata", metadataArgs));
+
+    final ByteBuffer unknownReply = invokeMuxMethodRaw(handler, "somethingElse", null);
+    assertNull(unknownReply);
+  }
+
+  private static Object invokeMuxMethod(
+      BinaryMessenger.BinaryMessageHandler handler, String method, Object arguments) {
+    final ByteBuffer reply = invokeMuxMethodRaw(handler, method, arguments);
+    assertNotNull(reply);
+    reply.rewind();
+    return StandardMethodCodec.INSTANCE.decodeEnvelope(reply);
+  }
+
+  private static ByteBuffer invokeMuxMethodRaw(
+      BinaryMessenger.BinaryMessageHandler handler, String method, Object arguments) {
+    final ByteBuffer message =
+        StandardMethodCodec.INSTANCE.encodeMethodCall(new MethodCall(method, arguments));
+    message.rewind();
+    final ByteBuffer[] reply = new ByteBuffer[1];
+    handler.onMessage(message, r -> reply[0] = r);
+    return reply[0];
   }
 
   @Test

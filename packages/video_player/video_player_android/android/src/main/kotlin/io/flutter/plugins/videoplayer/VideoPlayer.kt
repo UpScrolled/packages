@@ -45,6 +45,9 @@ constructor(
   private val mainHandler = Handler(Looper.getMainLooper())
   private var isDisposed = false
 
+  /** Opaque handle to the attached Mux Data monitor (a MuxStatsSdkMedia3), released on dispose. */
+  var muxMonitorHandle: Any? = null
+
   // TODO: Migrate to stable API, see https://github.com/flutter/flutter/issues/147039.
   init {
     exoPlayer.setMediaItem(mediaItem)
@@ -340,6 +343,9 @@ constructor(
     disposeHandler?.invoke()
     exoPlayerEventListener?.dispose()
     exoPlayerEventListener = null
+    // Release the Mux monitor before the player so the view is finalized cleanly.
+    MuxMonitor.release(muxMonitorHandle)
+    muxMonitorHandle = null
     exoPlayer.release()
   }
 

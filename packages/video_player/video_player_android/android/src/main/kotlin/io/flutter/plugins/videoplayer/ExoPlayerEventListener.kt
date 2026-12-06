@@ -3,14 +3,19 @@
 // found in the LICENSE file.
 package io.flutter.plugins.videoplayer
 
+import android.media.MediaCodec
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 
 internal abstract class ExoPlayerEventListener(
     protected val exoPlayer: ExoPlayer,
@@ -109,7 +114,7 @@ internal abstract class ExoPlayerEventListener(
       exoPlayer.seekToDefaultPosition()
       exoPlayer.prepare()
     } else {
-      events.onError("VideoError", "Video player had error $error", null)
+      events.onError("VideoError", describeError(error), null)
     }
   }
 
@@ -171,5 +176,36 @@ internal abstract class ExoPlayerEventListener(
 
   companion object {
     internal const val DURATION_UNSET_INITIALIZATION_TIMEOUT_MS: Long = 2000
+
+    // Keep diagnostics in the message: video_player retains the message but drops details
+    // when a native error becomes VideoPlayerValue.errorDescription during playback.
+    @JvmStatic
+    @OptIn(UnstableApi::class)
+    fun describeError(error: PlaybackException): String {
+      val message = StringBuilder("Video player had error ").append(error)
+      message.append("; errorCode=").append(error.errorCodeName)
+      // Bound traversal even for malformed/cyclic exception chains. Avoid arbitrary cause
+      // messages, which can contain signed media URLs or local file paths.
+      var cause: Throwable? = error.cause
+      var depth = 0
+      while (cause != null && depth < 8) {
+        message.append("; cause=").append(cause.javaClass.name)
+        if (cause is MediaCodecRenderer.DecoderInitializationException) {
+          cause.codecInfo?.let { message.append("; decoder=").append(it.name) }
+          message.append("; diagnosticInfo=").append(cause.diagnosticInfo)
+        } else if (cause is MediaCodecDecoderException) {
+          cause.codecInfo?.let { message.append("; decoder=").append(it.name) }
+          message.append("; diagnosticInfo=").append(cause.diagnosticInfo)
+        }
+        if (cause is MediaCodec.CodecException) {
+          message.append("; diagnosticInfo=").append(cause.diagnosticInfo)
+          message.append("; recoverable=").append(cause.isRecoverable)
+          message.append("; transient=").append(cause.isTransient)
+        }
+        depth++
+        cause = cause.cause
+      }
+      return message.toString()
+    }
   }
 }

@@ -16,13 +16,18 @@ let package = Package(
     .library(name: "video-player-avfoundation", targets: ["video_player_avfoundation"])
   ],
   dependencies: [
-    .package(name: "FlutterFramework", path: "../FlutterFramework")
+    .package(name: "FlutterFramework", path: "../FlutterFramework"),
+    // Mux Data QoE monitoring for the underlying AVPlayer (iOS only; not available on macOS).
+    .package(url: "https://github.com/muxinc/mux-stats-sdk-avplayer.git", exact: "4.17.0"),
   ],
   targets: [
     .target(
       name: "video_player_avfoundation",
       dependencies: [
-        .product(name: "FlutterFramework", package: "FlutterFramework")
+        .product(name: "FlutterFramework", package: "FlutterFramework"),
+        .product(
+          name: "MUXSDKStats", package: "mux-stats-sdk-avplayer",
+          condition: .when(platforms: [.iOS])),
       ],
       resources: [
         .process("Resources")

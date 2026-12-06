@@ -17,6 +17,10 @@ Downloaded by pub (not CocoaPods).
   s.source_files = 'video_player_avfoundation/Sources/video_player_avfoundation/**/*.swift'
   s.ios.dependency 'Flutter'
   s.osx.dependency 'FlutterMacOS'
+  # Mux Data QoE monitoring for the underlying AVPlayer (iOS only; not available
+  # on macOS). Mux calls in the shared sources are guarded with `#if os(iOS)`.
+  # Pinned to the same version as the Swift Package Manager dependency.
+  s.ios.dependency 'Mux-Stats-AVPlayer', '4.17.0'
   s.ios.deployment_target = '15.0'
   s.osx.deployment_target = '12.0'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }

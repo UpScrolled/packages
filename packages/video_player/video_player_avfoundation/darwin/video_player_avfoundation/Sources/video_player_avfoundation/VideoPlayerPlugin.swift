@@ -89,6 +89,7 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
     registrar.register(factory, withId: "plugins.flutter.dev/video_player_ios")
 
     AVFoundationVideoPlayerApiSetup.setUp(binaryMessenger: messenger, api: instance)
+    MuxMonitor.register(with: messenger)
   }
 
   convenience init(registrar: FlutterPluginRegistrar) {
@@ -181,6 +182,7 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
   {
     let item = try playerItem(with: creationOptions)
     let player = VideoPlayer(playerItem: item, avFactory: avFactory, viewProvider: viewProvider)
+    player.muxPlayerName = MuxMonitor.attach(to: player.player, uri: creationOptions.uri)
     return await configurePlayer(player, extraDisposeHandler: nil)
   }
 
@@ -208,6 +210,8 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
       avFactory: avFactory,
       viewProvider: viewProvider
     )
+
+    player.muxPlayerName = MuxMonitor.attach(to: player.player, uri: creationOptions.uri)
 
     let textureId = textureRegistry.register(player)
     player.setTextureIdentifier(textureId)

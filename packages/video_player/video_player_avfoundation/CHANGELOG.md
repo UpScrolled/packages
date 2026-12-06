@@ -1,3 +1,16 @@
+## 2.12.6+1
+
+* Adds Mux Data QoE monitoring (iOS only) for the underlying `AVPlayer`,
+  configured from Dart through the `upscrolled/mux_data` method channel
+  (`configure`, `registerVideoMetadata`). Monitoring starts when a player is
+  created and is destroyed when the player is disposed.
+* Stops `AVPlayer` drawing a stream's subtitles over the video: automatic media
+  selection criteria are disabled and the legible media option is deselected
+  when the item becomes ready to play. Captions are drawn by the Dart side.
+* Declares the Mux Data SDK (`mux-stats-sdk-avplayer` 4.17.0, product
+  `MUXSDKStats`, iOS only) for Swift Package Manager builds, and the matching
+  `Mux-Stats-AVPlayer` 4.17.0 dependency in the podspec.
+
 ## 2.12.6
 
 * Fixes a deprecation warning when building with a macOS 14 or later deployment target.

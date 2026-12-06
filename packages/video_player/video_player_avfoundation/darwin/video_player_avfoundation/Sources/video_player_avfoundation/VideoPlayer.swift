@@ -126,6 +126,10 @@ class VideoPlayer: NSObject {
   private(set) var eventListener: VideoEventListener?
   /// A block that will be called when dispose is called.
   var onDisposed: (() -> Void)?
+  /// The Mux Data player binding name when QoE monitoring is attached to this
+  /// player's AVPlayer; nil when monitoring is not active. Used to tear down the
+  /// Mux monitor on dispose.
+  var muxPlayerName: String?
 
   /// The pixel buffer source associated with this video player.
   let pixelBufferSource: PixelBufferSource
@@ -161,6 +165,9 @@ class VideoPlayer: NSObject {
 
     player = avFactory.player(with: playerItem)
     player.actionAtItemEnd = .none
+    // Captions are drawn by the Dart side; never let the system's caption
+    // preferences pick a subtitle track for the native view to draw.
+    player.appliesMediaSelectionCriteriaAutomatically = false
 
     #if os(iOS)
       // Allow the video to follow an AirPlay route to an external device.
@@ -363,6 +370,11 @@ class VideoPlayer: NSObject {
     // In some hot restart scenarios, dispose can be called twice, so no-op after the first time.
     if disposed { return }
     disposed = true
+
+    if let muxPlayerName {
+      MuxMonitor.detach(playerName: muxPlayerName)
+      self.muxPlayerName = nil
+    }
 
     // Remove all observers.
     if let playToEndObserver {
@@ -597,6 +609,9 @@ class VideoPlayer: NSObject {
     case .readyToPlay:
       if !isInitialized {
         item.add(pixelBufferSource.videoOutput)
+        // A stream's default subtitle option is still selected without the
+        // automatic criteria above, so turn subtitles off explicitly.
+        deselectLegibleMediaOption(of: item)
         await reportInitialized()
         if disposed { return }
         updatePlayingState()
@@ -605,6 +620,18 @@ class VideoPlayer: NSObject {
       break
     @unknown default:
       break
+    }
+  }
+
+  /// Clears the selected option of the item's legible (subtitle/caption) media
+  /// selection group, if it has one.
+  ///
+  /// Runs synchronously, before the "initialized" event is sent, so that no
+  /// subtitle is ever drawn by the native layer. The asset's media selection
+  /// options are already loaded once the item is ready to play.
+  private func deselectLegibleMediaOption(of item: AVPlayerItem) {
+    if let legible = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) {
+      item.select(nil, in: legible)
     }
   }
 
