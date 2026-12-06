@@ -13,6 +13,8 @@ import io.flutter.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugins.videoplayer.AndroidVideoPlayerApi.Companion.setUp
 import io.flutter.plugins.videoplayer.VideoPlayerInstanceApi.Companion.setUp
 import io.flutter.plugins.videoplayer.platformview.PlatformVideoViewFactory
@@ -44,6 +46,7 @@ class VideoPlayerPlugin
   private var flutterState: FlutterState? = null
   private val sharedOptions = VideoPlayerOptions()
   private var nextPlayerIdentifier: Long = 1
+  private var muxChannel: MethodChannel? = null
 
   private val createPlatformViewPlayer: PlatformViewPlayerConstructor
   private val createTexturePlayer: TexturePlayerConstructor
@@ -75,6 +78,28 @@ class VideoPlayerPlugin
 
     binding.platformViewRegistry.registerViewFactory(
         "plugins.flutter.dev/video_player_android", PlatformVideoViewFactory(videoPlayers::get))
+
+    // Channel used by Dart to push the Mux Data env key and viewer id.
+    val muxChannel = MethodChannel(binding.binaryMessenger, MUX_CHANNEL_NAME)
+    muxChannel.setMethodCallHandler { call: MethodCall, result: MethodChannel.Result ->
+      when (call.method) {
+        "configure" -> {
+          MuxMonitor.configure(call.argument<String>("envKey"), call.argument<String>("viewerId"))
+          result.success(null)
+        }
+        "registerVideoMetadata" -> {
+          MuxMonitor.registerVideoMetadata(
+              call.argument<String>("uri"),
+              call.argument<String>("postId"),
+              call.argument<String>("creatorId"),
+              call.argument<String>("contentId"),
+              call.argument<String>("videoTitle"))
+          result.success(null)
+        }
+        else -> result.notImplemented()
+      }
+    }
+    this.muxChannel = muxChannel
   }
 
   override fun onDetachedFromEngine(binding: FlutterPluginBinding) {
@@ -83,6 +108,8 @@ class VideoPlayerPlugin
     }
     flutterState?.stopListening(binding.binaryMessenger)
     flutterState = null
+    muxChannel?.setMethodCallHandler(null)
+    muxChannel = null
     onDestroy()
   }
 
@@ -125,6 +152,9 @@ class VideoPlayerPlugin
             videoAsset,
             playerOptions)
 
+    videoPlayer.muxMonitorHandle =
+        MuxMonitor.monitor(flutterState.applicationContext, videoPlayer.exoPlayer, options.uri)
+
     registerPlayerInstance(videoPlayer, id, flutterState.binaryMessenger)
     return id
   }
@@ -148,6 +178,9 @@ class VideoPlayerPlugin
             handle,
             videoAsset,
             playerOptions)
+
+    videoPlayer.muxMonitorHandle =
+        MuxMonitor.monitor(flutterState.applicationContext, videoPlayer.exoPlayer, options.uri)
 
     registerPlayerInstance(videoPlayer, id, flutterState.binaryMessenger)
     return TexturePlayerIds(id, handle.id())
@@ -233,5 +266,6 @@ class VideoPlayerPlugin
 
   companion object {
     private const val TAG = "VideoPlayerPlugin"
+    private const val MUX_CHANNEL_NAME = "upscrolled/mux_data"
   }
 }
